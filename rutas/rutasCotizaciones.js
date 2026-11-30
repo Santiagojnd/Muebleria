@@ -1,3 +1,4 @@
+
 const express = require('express');
 const router = express.Router();
 
@@ -9,20 +10,23 @@ const {
   validateCotizacion
 } = require('../middlewares/validators/cotizacionValidator');
 
+const parsearCotizacion = require('../middlewares/parsearCotizacion');
+const uploadCotizacion = require('../middlewares/uploadCotizacion');
+
 const {
   verificarToken,
   verificarTokenOpcional,
   soloAdmin
 } = require('../middlewares/verificarToken');
 
-// CONSULTAR TODAS LAS COTIZACIONES: requiere sesión
+// CONSULTAR TODAS LAS COTIZACIONES
 router.get(
   '/',
   verificarToken,
   cotizacionController.index
 );
 
-// CONSULTAR UNA COTIZACIÓN: requiere sesión
+// CONSULTAR UNA COTIZACIÓN
 router.get(
   '/:id',
   verificarToken,
@@ -30,15 +34,17 @@ router.get(
   cotizacionController.show
 );
 
-// REGISTRAR COTIZACIÓN: permite invitados y clientes autenticados
+// REGISTRAR COTIZACIÓN CON ARCHIVOS
 router.post(
   '/',
   verificarTokenOpcional,
+  uploadCotizacion.any(),
+  parsearCotizacion,
   validateCotizacion,
   cotizacionController.store
 );
 
-// ACTUALIZAR COTIZACIÓN: solo administrador
+// ACTUALIZAR COTIZACIÓN
 router.put(
   '/:id',
   verificarToken,
@@ -48,7 +54,7 @@ router.put(
   cotizacionController.update
 );
 
-// ACTUALIZAR PARCIALMENTE: solo administrador
+// ACTUALIZAR PARCIALMENTE
 router.patch(
   '/:id',
   verificarToken,
@@ -57,7 +63,7 @@ router.patch(
   cotizacionController.partialUpdate
 );
 
-// ELIMINAR COTIZACIÓN: solo administrador
+// ELIMINAR COTIZACIÓN
 router.delete(
   '/:id',
   verificarToken,

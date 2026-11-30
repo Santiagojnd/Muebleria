@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
 const { Cotizacion, CotizacionDetalle, Cliente, Producto } = require('../modelos');
+const fs = require('fs');
 
 const ESTADOS_VALIDOS = ['pendiente', 'enviada', 'aprobada', 'en_fabricacion', 'entregada', 'rechazada', 'cancelada'];
 
@@ -85,18 +86,29 @@ const cotizacionController = {
     },
 
 
+
 store: async (req, res) => {
     let transaction;
+
+    const archivos = req.files || [];
+
+    const limpiarArchivos = async () => {
+        await Promise.all(
+            archivos.map(file =>
+                fs.promises.unlink(file.path).catch(() => {})
+            )
+        );
+    };
 
     try {
         const usuario = req.usuario || null;
 
         const esCliente = usuario?.rol === 'cliente';
         const esAdmin = usuario?.rol === 'admin';
-        const esInvitado = !usuario;
 
-        // No aceptar roles desconocidos
         if (usuario && !esCliente && !esAdmin) {
+            await limpiarArchivos();
+
             return res.status(403).json({
                 success: false,
                 message: 'No tienes permisos para registrar cotizaciones',
@@ -104,8 +116,6 @@ store: async (req, res) => {
             });
         }
 
-        // Los clientes siempre quedan vinculados a su propia cuenta.
-        // Los invitados nunca pueden asignarse a otra cuenta.
         const clienteId = esCliente
             ? usuario.id
             : esAdmin
@@ -116,11 +126,12 @@ store: async (req, res) => {
         let telefonoContacto = req.body.telefono_contacto?.trim() || null;
         let correoContacto = req.body.correo_contacto?.trim() || null;
 
-        // Recuperar los datos del perfil cuando existe un cliente asociado
         if (clienteId) {
             const cliente = await Cliente.findByPk(clienteId);
 
             if (!cliente) {
+                await limpiarArchivos();
+
                 return res.status(404).json({
                     success: false,
                     message: 'El cliente seleccionado no existe',
@@ -133,8 +144,9 @@ store: async (req, res) => {
             correoContacto = cliente.correo || correoContacto;
         }
 
-        // Todos los solicitantes deben proporcionar datos de contacto
         if (!nombreContacto || nombreContacto.length < 2) {
+            await limpiarArchivos();
+
             return res.status(400).json({
                 success: false,
                 message: 'Debes proporcionar un nombre válido',
@@ -142,28 +154,60 @@ store: async (req, res) => {
             });
         }
 
-        if (!telefonoContacto) {
+        if (!telefonoContacto || !correoContacto) {
+            await limpiarArchivos();
+
             return res.status(400).json({
                 success: false,
-                message: 'Debes proporcionar un teléfono de contacto',
+                message: 'Debes proporcionar teléfono y correo electrónico',
                 data: null
             });
         }
 
-        if (!correoContacto) {
-            return res.status(400).json({
-                success: false,
-                message: 'Debes proporcionar un correo electrónico',
-                data: null
-            });
-        }
+        const detalles = req.body.detalles;
 
-        if (!Array.isArray(req.body.detalles) || req.body.detalles.length === 0) {
+        if (!Array.isArray(detalles) || detalles.length === 0) {
+            await limpiarArchivos();
+
             return res.status(400).json({
                 success: false,
                 message: 'La cotización debe incluir al menos un mueble',
                 data: null
             });
+        }
+
+        // Relacionar cada archivo con su mueble
+        const archivosPorDetalle = {};
+
+        for (const archivo of archivos) {
+            const coincidencia = archivo.fieldname.match(/^archivo_(\d+)$/);
+
+            if (!coincidencia) {
+                await limpiarArchivos();
+
+                return res.status(400).json({
+                    success: false,
+                    message: 'Nombre de campo de archivo no válido',
+                    data: null
+                });
+            }
+
+            const indice = Number(coincidencia[1]);
+
+            if (
+                indice >= detalles.length ||
+                archivosPorDetalle[indice]
+            ) {
+                await limpiarArchivos();
+
+                return res.status(400).json({
+                    success: false,
+                    message: 'La relación de los archivos con los muebles no es válida',
+                    data: null
+                });
+            }
+
+            archivosPorDetalle[indice] = archivo;
         }
 
         const codigoGenerado = req.body.codigo?.trim()
@@ -174,14 +218,15 @@ store: async (req, res) => {
         });
 
         if (codigoDuplicado) {
+            await limpiarArchivos();
+
             return res.status(400).json({
                 success: false,
-                message: `Ya existe una cotización con el código "${codigoGenerado}"`,
+                message: 'Ya existe una cotización con ese código',
                 data: null
             });
         }
 
-        // Iniciar transacción para guardar encabezado y detalles juntos
         transaction = await Cotizacion.sequelize.transaction();
 
         const resultado = await Cotizacion.create({
@@ -197,18 +242,30 @@ store: async (req, res) => {
             fecha_entrega: null
         }, { transaction });
 
-        const listaDetalles = req.body.detalles.map(item => ({
-            cotizacion_id: resultado.id,
-            producto_id: item.producto_id || null,
-            nombre_mueble: item.nombre_mueble?.trim() || null,
-            cantidad: Number(item.cantidad) || 1,
-            medidas: item.medidas?.trim() || null,
-            material_principal: item.material_principal || null,
-            especificaciones_material: item.especificaciones_material || null,
-            acabado: item.acabado || null,
-            herrajes: item.herrajes || null,
-            observaciones: item.observaciones || null
-        }));
+        const listaDetalles = detalles.map((item, indice) => {
+            const archivo = archivosPorDetalle[indice];
+
+            return {
+                cotizacion_id: resultado.id,
+                producto_id: item.producto_id || null,
+                nombre_mueble: item.nombre_mueble?.trim() || null,
+                cantidad: Number(item.cantidad) || 1,
+                medidas: item.medidas?.trim() || null,
+                material_principal: item.material_principal || null,
+                especificaciones_material: item.especificaciones_material || null,
+                acabado: item.acabado || null,
+                herrajes: item.herrajes || null,
+                observaciones: item.observaciones || null,
+
+                archivo_isometrico: archivo
+                    ? `/uploads/cotizaciones/${archivo.filename}`
+                    : null,
+
+                archivo_es_imagen: archivo
+                    ? archivo.mimetype.startsWith('image/')
+                    : false
+            };
+        });
 
         await CotizacionDetalle.bulkCreate(listaDetalles, {
             transaction
@@ -218,15 +275,8 @@ store: async (req, res) => {
             resultado.id,
             {
                 include: [
-                    {
-                        model: Cliente,
-                        as: 'cliente',
-                        attributes: ['id', 'nombre', 'telefono', 'correo']
-                    },
-                    {
-                        model: CotizacionDetalle,
-                        as: 'detalles'
-                    }
+                    { model: Cliente, as: 'cliente' },
+                    { model: CotizacionDetalle, as: 'detalles' }
                 ],
                 transaction
             }
@@ -241,10 +291,11 @@ store: async (req, res) => {
         });
 
     } catch (error) {
-
         if (transaction && !transaction.finished) {
             await transaction.rollback();
         }
+
+        await limpiarArchivos();
 
         console.error('Error al crear cotización:', error);
 
@@ -255,6 +306,7 @@ store: async (req, res) => {
         });
     }
 },
+
 
 
     update: async (req, res) => {
