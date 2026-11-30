@@ -1,25 +1,41 @@
+
 const { Producto, Categoria, ProductoImagen, CotizacionDetalle } = require('../modelos');
 const path = require('path');
 const fs = require('fs');
 
 const limpiarArchivosSubidos = (files) => {
     if (!files) return;
+
     Object.keys(files).forEach((campo) => {
         files[campo].forEach((file) => {
-            if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
+            if (fs.existsSync(file.path)) {
+                fs.unlinkSync(file.path);
+            }
         });
     });
 };
 
 const productoController = {
 
-    // Lista todos los productos
+    // LISTAR PRODUCTOS ACTIVOS
     index: async (req, res) => {
         try {
             const registros = await Producto.findAll({
+                where: {
+                    activo: true
+                },
                 include: [
-                    { model: Categoria, as: 'categoria' },
-                    { model: ProductoImagen, as: 'imagenes' }
+                    {
+                        model: Categoria,
+                        as: 'categoria',
+                        where: {
+                            estado: 'activo'
+                        }
+                    },
+                    {
+                        model: ProductoImagen,
+                        as: 'imagenes'
+                    }
                 ],
                 order: [['id', 'DESC']]
             });
@@ -29,16 +45,19 @@ const productoController = {
                 message: 'Lista de productos obtenida correctamente',
                 data: registros
             });
+
         } catch (error) {
+            console.error('Error al listar productos:', error);
+
             return res.status(500).json({
                 success: false,
-                message: 'Error al obtener productos: ' + error.message,
-                data: null
+                message: 'Error al obtener los productos',
+                error: error.message
             });
         }
     },
 
-    // Busca un producto por ID
+    // BUSCAR UN PRODUCTO POR ID
     show: async (req, res) => {
         try {
             const resultado = await Producto.findByPk(req.params.id, {
@@ -61,6 +80,7 @@ const productoController = {
                 message: 'Producto obtenido correctamente',
                 data: resultado
             });
+
         } catch (error) {
             return res.status(500).json({
                 success: false,
@@ -70,13 +90,16 @@ const productoController = {
         }
     },
 
-    // Crea un producto
+    // CREAR UN PRODUCTO
     store: async (req, res) => {
         const files = req.files || {};
+
         try {
             const categoriaExiste = await Categoria.findByPk(req.body.categoria_id);
+
             if (!categoriaExiste) {
                 limpiarArchivosSubidos(files);
+
                 return res.status(404).json({
                     success: false,
                     message: 'El catálogo seleccionado no existe',
@@ -86,6 +109,7 @@ const productoController = {
 
             if (files.imagenes && files.imagenes.length > 6) {
                 limpiarArchivosSubidos(files);
+
                 return res.status(400).json({
                     success: false,
                     message: 'Solo se permiten máximo 6 fotografías por producto',
@@ -93,24 +117,34 @@ const productoController = {
                 });
             }
 
-            const plano_url = files.plano ? `/uploads/producto/${files.plano[0].filename}` : null;
+            const plano_url = files.plano
+                ? `/uploads/producto/${files.plano[0].filename}`
+                : null;
 
             const resultado = await Producto.create({
                 categoria_id: req.body.categoria_id,
                 nombre: req.body.nombre.trim(),
                 descripcion: req.body.descripcion ? req.body.descripcion.trim() : null,
                 sku: req.body.sku ? req.body.sku.trim() : null,
-                precio_estimado: req.body.precio_estimado !== '' && req.body.precio_estimado !== undefined
-                    ? req.body.precio_estimado
-                    : null,
-                existencias: req.body.existencias !== '' && req.body.existencias !== undefined
-                    ? Number(req.body.existencias)
-                    : 0,
+
+                precio_estimado:
+                    req.body.precio_estimado !== '' &&
+                    req.body.precio_estimado !== undefined
+                        ? req.body.precio_estimado
+                        : null,
+
+                existencias:
+                    req.body.existencias !== '' &&
+                    req.body.existencias !== undefined
+                        ? Number(req.body.existencias)
+                        : 0,
+
                 medidas: req.body.medidas ? req.body.medidas.trim() : null,
                 materiales: req.body.materiales ? req.body.materiales.trim() : null,
                 acabados: req.body.acabados ? req.body.acabados.trim() : null,
                 herrajes: req.body.herrajes ? req.body.herrajes.trim() : null,
                 plano_url,
+
                 activo: req.body.activo !== undefined
                     ? (req.body.activo === true || req.body.activo === 'true')
                     : true
@@ -124,6 +158,7 @@ const productoController = {
                     orden: i,
                     es_principal: i === 0
                 }));
+
                 await ProductoImagen.bulkCreate(imagenes);
             }
 
@@ -132,8 +167,10 @@ const productoController = {
                 message: 'Producto creado con éxito',
                 data: resultado
             });
+
         } catch (error) {
             limpiarArchivosSubidos(files);
+
             return res.status(500).json({
                 success: false,
                 message: 'Error al crear producto: ' + error.message,
@@ -142,14 +179,16 @@ const productoController = {
         }
     },
 
-    // Actualiza un producto
+    // ACTUALIZAR UN PRODUCTO
     update: async (req, res) => {
         const files = req.files || {};
+
         try {
             const producto = await Producto.findByPk(req.params.id);
 
             if (!producto) {
                 limpiarArchivosSubidos(files);
+
                 return res.status(404).json({
                     success: false,
                     message: 'Producto no encontrado',
@@ -159,8 +198,10 @@ const productoController = {
 
             if (req.body.categoria_id) {
                 const categoriaExiste = await Categoria.findByPk(req.body.categoria_id);
+
                 if (!categoriaExiste) {
                     limpiarArchivosSubidos(files);
+
                     return res.status(404).json({
                         success: false,
                         message: 'El catálogo seleccionado no existe',
@@ -170,9 +211,13 @@ const productoController = {
             }
 
             if (files.imagenes && files.imagenes.length > 0) {
-                const fotosActuales = await ProductoImagen.count({ where: { producto_id: producto.id } });
+                const fotosActuales = await ProductoImagen.count({
+                    where: { producto_id: producto.id }
+                });
+
                 if (fotosActuales + files.imagenes.length > 6) {
                     limpiarArchivosSubidos(files);
+
                     return res.status(400).json({
                         success: false,
                         message: `Este producto ya tiene ${fotosActuales} foto(s). El límite máximo es 6 fotos en total.`,
@@ -186,25 +231,53 @@ const productoController = {
             if (files.plano) {
                 if (producto.plano_url) {
                     const oldPath = path.join(__dirname, '..', producto.plano_url);
-                    if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+
+                    if (fs.existsSync(oldPath)) {
+                        fs.unlinkSync(oldPath);
+                    }
                 }
+
                 plano_url = `/uploads/producto/${files.plano[0].filename}`;
             }
 
             await producto.update({
                 categoria_id: req.body.categoria_id || producto.categoria_id,
                 nombre: req.body.nombre ? req.body.nombre.trim() : producto.nombre,
-                descripcion: req.body.descripcion !== undefined ? (req.body.descripcion.trim() || null) : producto.descripcion,
-                sku: req.body.sku !== undefined ? (req.body.sku.trim() || null) : producto.sku,
+
+                descripcion: req.body.descripcion !== undefined
+                    ? (req.body.descripcion.trim() || null)
+                    : producto.descripcion,
+
+                sku: req.body.sku !== undefined
+                    ? (req.body.sku.trim() || null)
+                    : producto.sku,
+
                 precio_estimado: req.body.precio_estimado !== undefined
                     ? (req.body.precio_estimado === '' ? null : req.body.precio_estimado)
                     : producto.precio_estimado,
-                existencias: req.body.existencias !== undefined ? Number(req.body.existencias) : producto.existencias,
-                medidas: req.body.medidas !== undefined ? (req.body.medidas.trim() || null) : producto.medidas,
-                materiales: req.body.materiales !== undefined ? (req.body.materiales.trim() || null) : producto.materiales,
-                acabados: req.body.acabados !== undefined ? (req.body.acabados.trim() || null) : producto.acabados,
-                herrajes: req.body.herrajes !== undefined ? (req.body.herrajes.trim() || null) : producto.herrajes,
+
+                existencias: req.body.existencias !== undefined
+                    ? Number(req.body.existencias)
+                    : producto.existencias,
+
+                medidas: req.body.medidas !== undefined
+                    ? (req.body.medidas.trim() || null)
+                    : producto.medidas,
+
+                materiales: req.body.materiales !== undefined
+                    ? (req.body.materiales.trim() || null)
+                    : producto.materiales,
+
+                acabados: req.body.acabados !== undefined
+                    ? (req.body.acabados.trim() || null)
+                    : producto.acabados,
+
+                herrajes: req.body.herrajes !== undefined
+                    ? (req.body.herrajes.trim() || null)
+                    : producto.herrajes,
+
                 plano_url,
+
                 activo: req.body.activo !== undefined
                     ? (req.body.activo === true || req.body.activo === 'true')
                     : producto.activo
@@ -212,8 +285,12 @@ const productoController = {
 
             if (files.imagenes && files.imagenes.length > 0) {
                 const tienePrincipal = await ProductoImagen.findOne({
-                    where: { producto_id: producto.id, es_principal: true }
+                    where: {
+                        producto_id: producto.id,
+                        es_principal: true
+                    }
                 });
+
                 const imagenes = files.imagenes.map((img, i) => ({
                     producto_id: producto.id,
                     url: `/uploads/producto/${img.filename}`,
@@ -221,6 +298,7 @@ const productoController = {
                     orden: i,
                     es_principal: !tienePrincipal && i === 0
                 }));
+
                 await ProductoImagen.bulkCreate(imagenes);
             }
 
@@ -229,8 +307,10 @@ const productoController = {
                 message: 'Producto actualizado con éxito',
                 data: producto
             });
+
         } catch (error) {
             limpiarArchivosSubidos(files);
+
             return res.status(500).json({
                 success: false,
                 message: 'Error al actualizar producto: ' + error.message,
@@ -239,7 +319,7 @@ const productoController = {
         }
     },
 
-    // Actualización parcial
+    // ACTUALIZACIÓN PARCIAL
     partialUpdate: async (req, res) => {
         try {
             const producto = await Producto.findByPk(req.params.id);
@@ -252,7 +332,10 @@ const productoController = {
                 });
             }
 
-            if (req.body.precio_estimado !== undefined && Number(req.body.precio_estimado) < 0) {
+            if (
+                req.body.precio_estimado !== undefined &&
+                Number(req.body.precio_estimado) < 0
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: 'El precio estimado no puede ser negativo',
@@ -260,7 +343,13 @@ const productoController = {
                 });
             }
 
-            if (req.body.existencias !== undefined && (!Number.isInteger(Number(req.body.existencias)) || Number(req.body.existencias) < 0)) {
+            if (
+                req.body.existencias !== undefined &&
+                (
+                    !Number.isInteger(Number(req.body.existencias)) ||
+                    Number(req.body.existencias) < 0
+                )
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: 'Las existencias deben ser un entero mayor o igual a 0',
@@ -275,6 +364,7 @@ const productoController = {
                 message: 'Registro actualizado parcialmente',
                 data: producto
             });
+
         } catch (error) {
             return res.status(500).json({
                 success: false,
@@ -284,11 +374,13 @@ const productoController = {
         }
     },
 
-    // Elimina un producto (bloqueado si está incluido en pedidos/cotizaciones)
+    // ELIMINAR UN PRODUCTO
     destroy: async (req, res) => {
         try {
             const producto = await Producto.findByPk(req.params.id, {
-                include: [{ model: ProductoImagen, as: 'imagenes' }]
+                include: [
+                    { model: ProductoImagen, as: 'imagenes' }
+                ]
             });
 
             if (!producto) {
@@ -314,13 +406,19 @@ const productoController = {
             if (producto.imagenes) {
                 producto.imagenes.forEach(img => {
                     const rutaImg = path.join(__dirname, '..', img.url);
-                    if (fs.existsSync(rutaImg)) fs.unlinkSync(rutaImg);
+
+                    if (fs.existsSync(rutaImg)) {
+                        fs.unlinkSync(rutaImg);
+                    }
                 });
             }
 
             if (producto.plano_url) {
                 const rutaPlano = path.join(__dirname, '..', producto.plano_url);
-                if (fs.existsSync(rutaPlano)) fs.unlinkSync(rutaPlano);
+
+                if (fs.existsSync(rutaPlano)) {
+                    fs.unlinkSync(rutaPlano);
+                }
             }
 
             await producto.destroy();
@@ -330,6 +428,7 @@ const productoController = {
                 message: 'Producto eliminado con éxito',
                 data: null
             });
+
         } catch (error) {
             return res.status(500).json({
                 success: false,

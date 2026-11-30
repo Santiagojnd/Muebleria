@@ -256,90 +256,125 @@ const clienteController = {
         }
     },
 
-    update: async (req, res) => {
-        try {
-            const cliente = await Cliente.findByPk(req.params.id);
 
-            if (!cliente) {
-                return res.status(404).json({
-                    success: false,
-                    message: 'Cliente no encontrado',
-                    data: null
-                });
-            }
+update: async (req, res) => {
+    try {
+        const cliente = await Cliente.findByPk(req.params.id);
 
-            const tieneDatosDireccion = Boolean(
-                req.body.calle_numero || req.body.colonia || req.body.ciudad || req.body.codigo_postal || req.body.referencias
-            );
-
-            if (tieneDatosDireccion && !req.body.calle_numero) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Si agregas datos de dirección, la calle y número son obligatorios',
-                    data: null
-                });
-            }
-
-            const password = req.body.password || req.body.contrasena;
-            const nuevoPassword = password ? await bcrypt.hash(password, 10) : cliente.password;
-
-            await cliente.update({
-                nombre: req.body.nombre ? req.body.nombre.trim() : cliente.nombre,
-                telefono: req.body.telefono !== undefined ? (req.body.telefono.trim() || null) : cliente.telefono,
-                correo: req.body.correo !== undefined ? (req.body.correo ? req.body.correo.trim() : null) : cliente.correo,
-                password: nuevoPassword,
-                activo: req.body.activo !== undefined ? req.body.activo : cliente.activo
-            });
-
-            if (req.body.calle_numero) {
-                const dirPrincipal = await Direccion.findOne({
-                    where: { cliente_id: cliente.id, principal: true }
-                });
-
-                if (dirPrincipal) {
-                    await dirPrincipal.update({
-                        destinatario: req.body.destinatario !== undefined ? req.body.destinatario : dirPrincipal.destinatario,
-                        calle_numero: req.body.calle_numero.trim(),
-                        colonia: req.body.colonia !== undefined ? req.body.colonia : dirPrincipal.colonia,
-                        ciudad: req.body.ciudad !== undefined ? req.body.ciudad : dirPrincipal.ciudad,
-                        estado: req.body.estado !== undefined ? req.body.estado : dirPrincipal.estado,
-                        codigo_postal: req.body.codigo_postal !== undefined ? req.body.codigo_postal : dirPrincipal.codigo_postal,
-                        referencias: req.body.referencias !== undefined ? req.body.referencias : dirPrincipal.referencias,
-                        principal: req.body.principal !== undefined ? req.body.principal : dirPrincipal.principal
-                    });
-                } else {
-                    await Direccion.create({
-                        cliente_id: cliente.id,
-                        destinatario: req.body.destinatario || cliente.nombre,
-                        calle_numero: req.body.calle_numero.trim(),
-                        colonia: req.body.colonia || null,
-                        ciudad: req.body.ciudad || null,
-                        estado: req.body.estado || null,
-                        codigo_postal: req.body.codigo_postal || null,
-                        referencias: req.body.referencias || null,
-                        principal: true
-                    });
-                }
-            }
-
-            const clienteActualizado = await Cliente.findByPk(cliente.id, {
-                attributes: { exclude: ['password'] },
-                include: [{ model: Direccion, as: 'direcciones' }]
-            });
-
-            return res.json({
-                success: true,
-                message: 'Cliente actualizado con éxito',
-                data: clienteActualizado
-            });
-        } catch (error) {
-            return res.status(500).json({
+        if (!cliente) {
+            return res.status(404).json({
                 success: false,
-                message: 'Error al actualizar cliente: ' + error.message,
+                message: 'Cliente no encontrado',
                 data: null
             });
         }
-    },
+
+        // VALIDAR DATOS DE DIRECCIÓN
+        const tieneDatosDireccion = Boolean(
+            req.body.calle_numero ||
+            req.body.colonia ||
+            req.body.ciudad ||
+            req.body.estado ||
+            req.body.codigo_postal ||
+            req.body.referencias
+        );
+
+        if (tieneDatosDireccion && !req.body.calle_numero) {
+            return res.status(400).json({
+                success: false,
+                message: 'La calle y número son obligatorios para guardar la dirección',
+                data: null
+            });
+        }
+
+        // ACTUALIZAR DATOS DEL CLIENTE
+        const password = req.body.password || req.body.contrasena;
+
+        const nuevoPassword = password
+            ? await bcrypt.hash(password, 10)
+            : cliente.password;
+
+        await cliente.update({
+            nombre: req.body.nombre !== undefined
+                ? req.body.nombre.trim()
+                : cliente.nombre,
+
+            telefono: req.body.telefono !== undefined
+                ? (req.body.telefono.trim() || null)
+                : cliente.telefono,
+
+            correo: req.body.correo !== undefined
+                ? (req.body.correo.trim() || null)
+                : cliente.correo,
+
+            password: nuevoPassword,
+
+            activo: req.body.activo !== undefined
+                ? req.body.activo
+                : cliente.activo
+        });
+
+        // ACTUALIZAR O CREAR DIRECCIÓN PRINCIPAL
+        if (tieneDatosDireccion) {
+
+            const dirPrincipal = await Direccion.findOne({
+                where: {
+                    cliente_id: cliente.id,
+                    principal: true
+                }
+            });
+
+            const datosDireccion = {
+                destinatario: req.body.destinatario || cliente.nombre,
+                calle_numero: req.body.calle_numero.trim(),
+                colonia: req.body.colonia || null,
+                ciudad: req.body.ciudad || null,
+                estado: req.body.estado || null,
+                codigo_postal: req.body.codigo_postal || null,
+                referencias: req.body.referencias || null,
+                principal: true
+            };
+
+            if (dirPrincipal) {
+                await dirPrincipal.update(datosDireccion);
+            } else {
+                await Direccion.create({
+                    cliente_id: cliente.id,
+                    ...datosDireccion
+                });
+            }
+        }
+
+        // DEVOLVER CLIENTE ACTUALIZADO
+        const clienteActualizado = await Cliente.findByPk(cliente.id, {
+            attributes: {
+                exclude: ['password']
+            },
+            include: [
+                {
+                    model: Direccion,
+                    as: 'direcciones'
+                }
+            ]
+        });
+
+        return res.json({
+            success: true,
+            message: 'Cliente actualizado con éxito',
+            data: clienteActualizado
+        });
+
+    } catch (error) {
+        console.error('ERROR AL ACTUALIZAR CLIENTE:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Error al actualizar cliente: ' + error.message,
+            data: null
+        });
+    }
+},
+
 
     partialUpdate: async (req, res) => {
         try {

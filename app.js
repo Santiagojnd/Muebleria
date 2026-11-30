@@ -4,6 +4,7 @@ const multer = require('multer');
 const app = express();
 const port = 3000;
 const path = require('path');
+const sequelize = require('./config/database');
 
 app.use(cors());
 
@@ -44,6 +45,22 @@ app.use((err, req, res, next) => {
   next();
 });
 
-app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
-});
+const iniciarServidor = async () => {
+  try {
+    await sequelize.authenticate();
+
+    console.log('CONEXION MYSQL: EXITOSA');
+
+    app.listen(port, () => {
+      console.log(`SERVIDOR EXPRESS: http://localhost:${port}`);
+    });
+
+  } catch (error) {
+    console.error('ERROR AL INICIAR EL SERVIDOR:');
+    console.error(error.message);
+
+    process.exit(1);
+  }
+};
+
+iniciarServidor();

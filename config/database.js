@@ -1,11 +1,15 @@
+
+require('dotenv').config();
+
 const { Sequelize } = require('sequelize');
 
 const sequelize = new Sequelize(
-    'muebleria_db',
-    'root',
-    '',
+  process.env.DB_NAME,
+  process.env.DB_USER,
+  process.env.DB_PASSWORD,
   {
-    host: 'localhost',
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT),
     dialect: 'mysql',
     logging: false
   }

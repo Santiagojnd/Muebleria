@@ -149,12 +149,19 @@ const cotizacionController = {
             });
 
             const listaDetalles = req.body.detalles.map(item => ({
-                cotizacion_id: resultado.id,
-                producto_id: item.producto_id || null,
-                nombre_mueble: item.nombre_mueble ? item.nombre_mueble.trim() : null,
-                cantidad: Number(item.cantidad) || 1,
-                medidas: item.medidas ? item.medidas.trim() : null
-            }));
+    cotizacion_id: resultado.id,
+    producto_id: item.producto_id || null,
+    nombre_mueble: item.nombre_mueble ? item.nombre_mueble.trim() : null,
+    cantidad: Number(item.cantidad) || 1,
+    medidas: item.medidas ? item.medidas.trim() : null,
+
+    material_principal: item.material_principal || null,
+    especificaciones_material: item.especificaciones_material || null,
+    acabado: item.acabado || null,
+    herrajes: item.herrajes || null,
+    observaciones: item.observaciones || null
+
+}));
             await CotizacionDetalle.bulkCreate(listaDetalles);
 
             const cotizacionCompleta = await Cotizacion.findByPk(resultado.id, {

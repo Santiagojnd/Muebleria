@@ -1,6 +1,8 @@
+require('dotenv').config();
+
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = 'clave_secreta_escenzza_2026';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const verificarToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
