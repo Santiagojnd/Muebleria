@@ -1,23 +1,69 @@
 const express = require('express');
 const router = express.Router();
+
 const cotizacionController = require('../controladores/cotizacionController');
 
 const { validateId } = require('../middlewares/validateId');
-const { validateCotizacion } = require('../middlewares/validators/cotizacionValidator');
-const { verificarToken, soloAdmin } = require('../middlewares/verificarToken');
 
-router.use(verificarToken);
+const {
+  validateCotizacion
+} = require('../middlewares/validators/cotizacionValidator');
 
-router.get('/', cotizacionController.index);
+const {
+  verificarToken,
+  verificarTokenOpcional,
+  soloAdmin
+} = require('../middlewares/verificarToken');
 
-router.get('/:id', validateId, cotizacionController.show);
+// CONSULTAR TODAS LAS COTIZACIONES: requiere sesión
+router.get(
+  '/',
+  verificarToken,
+  cotizacionController.index
+);
 
-router.post('/', validateCotizacion, cotizacionController.store);
+// CONSULTAR UNA COTIZACIÓN: requiere sesión
+router.get(
+  '/:id',
+  verificarToken,
+  validateId,
+  cotizacionController.show
+);
 
-router.put('/:id', validateId, soloAdmin, validateCotizacion, cotizacionController.update);
+// REGISTRAR COTIZACIÓN: permite invitados y clientes autenticados
+router.post(
+  '/',
+  verificarTokenOpcional,
+  validateCotizacion,
+  cotizacionController.store
+);
 
-router.patch('/:id', validateId, soloAdmin, cotizacionController.partialUpdate);
+// ACTUALIZAR COTIZACIÓN: solo administrador
+router.put(
+  '/:id',
+  verificarToken,
+  validateId,
+  soloAdmin,
+  validateCotizacion,
+  cotizacionController.update
+);
 
-router.delete('/:id', validateId, soloAdmin, cotizacionController.destroy);
+// ACTUALIZAR PARCIALMENTE: solo administrador
+router.patch(
+  '/:id',
+  verificarToken,
+  validateId,
+  soloAdmin,
+  cotizacionController.partialUpdate
+);
+
+// ELIMINAR COTIZACIÓN: solo administrador
+router.delete(
+  '/:id',
+  verificarToken,
+  validateId,
+  soloAdmin,
+  cotizacionController.destroy
+);
 
 module.exports = router;

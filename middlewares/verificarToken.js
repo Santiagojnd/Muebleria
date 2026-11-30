@@ -27,6 +27,45 @@ const verificarToken = (req, res, next) => {
   }
 };
 
+// VERIFICAR TOKEN SIN HACER OBLIGATORIO EL INICIO DE SESIÓN
+const verificarTokenOpcional = (req, res, next) => {
+
+  const authHeader = req.headers['authorization'];
+
+  // Si no existe autorización, continuar como invitado
+  if (!authHeader) {
+    req.usuario = null;
+    return next();
+  }
+
+  // Validar formato Bearer
+  const partes = authHeader.split(' ');
+
+  if (partes.length !== 2 || partes[0] !== 'Bearer' || !partes[1]) {
+    return res.status(401).json({
+      success: false,
+      message: 'Formato de token inválido'
+    });
+  }
+
+  try {
+
+    const decoded = jwt.verify(partes[1], JWT_SECRET);
+
+    req.usuario = decoded;
+
+    next();
+
+  } catch (error) {
+
+    return res.status(403).json({
+      success: false,
+      message: 'Token inválido o expirado'
+    });
+
+  }
+};
+
 const soloAdmin = (req, res, next) => {
   if (!req.usuario || req.usuario.rol !== 'admin') {
     return res.status(403).json({
@@ -62,6 +101,7 @@ const adminOPropioCliente = (req, res, next) => {
 module.exports = {
   JWT_SECRET,
   verificarToken,
+  verificarTokenOpcional,
   soloAdmin,
   adminOPropioCliente
 };
