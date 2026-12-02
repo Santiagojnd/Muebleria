@@ -1,4 +1,3 @@
-
 const { Producto, Categoria, ProductoImagen, CotizacionDetalle } = require('../modelos');
 const path = require('path');
 const fs = require('fs');
@@ -357,7 +356,19 @@ const productoController = {
                 });
             }
 
-            await producto.update(req.body);
+            const camposPermitidos = {};
+            const permitidos = [
+                'categoria_id', 'nombre', 'descripcion', 'sku',
+                'precio_estimado', 'existencias', 'medidas',
+                'materiales', 'acabados', 'herrajes', 'activo'
+            ];
+            permitidos.forEach((campo) => {
+                if (req.body[campo] !== undefined) {
+                    camposPermitidos[campo] = req.body[campo];
+                }
+            });
+
+            await producto.update(camposPermitidos);
 
             return res.json({
                 success: true,

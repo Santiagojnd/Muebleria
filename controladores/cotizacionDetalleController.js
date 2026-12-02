@@ -1,4 +1,3 @@
-
 const { CotizacionDetalle, Cotizacion, Producto } = require('../modelos');
 
 const cotizacionDetalleController = {
@@ -240,7 +239,19 @@ const cotizacionDetalleController = {
                 });
             }
 
-            await detalle.update(req.body);
+            const camposPermitidos = {};
+            const permitidos = [
+                'producto_id', 'nombre_mueble', 'cantidad', 'medidas',
+                'material_principal', 'especificaciones_material',
+                'acabado', 'herrajes', 'observaciones'
+            ];
+            permitidos.forEach((campo) => {
+                if (req.body[campo] !== undefined) {
+                    camposPermitidos[campo] = req.body[campo];
+                }
+            });
+
+            await detalle.update(camposPermitidos);
 
             return res.json({
                 success: true,

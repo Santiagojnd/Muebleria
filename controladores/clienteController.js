@@ -388,12 +388,28 @@ update: async (req, res) => {
                 });
             }
 
-            await cliente.update(req.body);
+            const camposPermitidos = {};
+            if (req.body.nombre !== undefined) camposPermitidos.nombre = req.body.nombre.trim();
+            if (req.body.telefono !== undefined) camposPermitidos.telefono = req.body.telefono ? req.body.telefono.trim() : null;
+            if (req.body.correo !== undefined) camposPermitidos.correo = req.body.correo ? req.body.correo.trim() : null;
+            if (req.body.activo !== undefined && req.usuario?.rol === 'admin') {
+                camposPermitidos.activo = req.body.activo;
+            }
+
+            const password = req.body.password || req.body.contrasena;
+            if (password) {
+                camposPermitidos.password = await bcrypt.hash(password, 10);
+            }
+
+            await cliente.update(camposPermitidos);
+
+            const clienteSeguro = cliente.toJSON();
+            delete clienteSeguro.password;
 
             return res.json({
                 success: true,
                 message: 'Registro actualizado parcialmente',
-                data: cliente
+                data: clienteSeguro
             });
         } catch (error) {
             return res.status(500).json({

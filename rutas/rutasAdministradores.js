@@ -5,9 +5,10 @@ const administradorController = require('../controladores/administradorControlle
 const { validateId } = require('../middlewares/validateId');
 const { validateAdministrador } = require('../middlewares/validators/administradorValidator');
 const { verificarToken, soloAdmin } = require('../middlewares/verificarToken');
+const { validateLogin } = require('../middlewares/authValidator');
 
 // Ruta pública para iniciar sesión
-router.post('/login', administradorController.login);
+router.post('/login', validateLogin, administradorController.login);
 
 // Candado para el resto de rutas
 router.use(verificarToken, soloAdmin);

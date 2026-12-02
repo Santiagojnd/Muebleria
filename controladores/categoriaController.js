@@ -145,7 +145,12 @@ const categoriaController = {
                 });
             }
 
-            await categoria.update(req.body);
+            const camposPermitidos = {};
+            if (req.body.nombre !== undefined) camposPermitidos.nombre = req.body.nombre.trim();
+            if (req.body.descripcion !== undefined) camposPermitidos.descripcion = req.body.descripcion;
+            if (req.body.estado !== undefined) camposPermitidos.estado = req.body.estado;
+
+            await categoria.update(camposPermitidos);
 
             return res.json({
                 success: true,

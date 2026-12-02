@@ -400,6 +400,7 @@ store: async (req, res) => {
         }
     },
 
+    // Actualiza parcialmente una cotización
     partialUpdate: async (req, res) => {
         try {
             const cotizacion = await Cotizacion.findByPk(req.params.id);
@@ -420,7 +421,20 @@ store: async (req, res) => {
                 });
             }
 
-            await cotizacion.update(req.body);
+            const camposPermitidos = {};
+            const permitidos = [
+                'nombre_contacto', 'telefono_contacto', 'correo_contacto',
+                'observaciones', 'estado', 'total_estimado', 'canal',
+                'fecha_entrega', 'whatsapp_preparado_en', 'whatsapp_enviado_en'
+            ];
+
+            permitidos.forEach((campo) => {
+                if (req.body[campo] !== undefined) {
+                    camposPermitidos[campo] = req.body[campo];
+                }
+            });
+
+            await cotizacion.update(camposPermitidos);
 
             return res.json({
                 success: true,

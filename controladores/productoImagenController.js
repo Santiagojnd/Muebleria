@@ -182,7 +182,21 @@ const productoImagenController = {
                 });
             }
 
-            await imagen.update(req.body);
+            const camposPermitidos = {};
+            if (req.body.texto_alternativo !== undefined) camposPermitidos.texto_alternativo = req.body.texto_alternativo;
+            if (req.body.orden !== undefined) camposPermitidos.orden = req.body.orden;
+            if (req.body.es_principal !== undefined) {
+                camposPermitidos.es_principal = req.body.es_principal === true || req.body.es_principal === 'true';
+            }
+
+            if (camposPermitidos.es_principal) {
+                await ProductoImagen.update(
+                    { es_principal: false },
+                    { where: { producto_id: imagen.producto_id } }
+                );
+            }
+
+            await imagen.update(camposPermitidos);
 
             return res.json({
                 success: true,

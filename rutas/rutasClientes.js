@@ -5,9 +5,10 @@ const clienteController = require('../controladores/clienteController');
 const { validateId } = require('../middlewares/validateId');
 const { validateCliente } = require('../middlewares/validators/clienteValidator');
 const { verificarToken, soloAdmin, adminOPropioCliente } = require('../middlewares/verificarToken');
+const { validateLogin } = require('../middlewares/authValidator');
 
 // Rutas públicas para login y registro del portal de clientes
-router.post('/login', clienteController.login);
+router.post('/login', validateLogin, clienteController.login);
 router.post('/registro', validateCliente, clienteController.registro);
 
 // Candado para el resto de operaciones

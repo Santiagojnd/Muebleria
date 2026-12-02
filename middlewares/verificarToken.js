@@ -1,6 +1,11 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const jwt = require('jsonwebtoken');
+
+if (!process.env.JWT_SECRET) {
+  throw new Error('FATAL: La variable de entorno JWT_SECRET no está definida en .env');
+}
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -29,16 +34,13 @@ const verificarToken = (req, res, next) => {
 
 // VERIFICAR TOKEN SIN HACER OBLIGATORIO EL INICIO DE SESIÓN
 const verificarTokenOpcional = (req, res, next) => {
-
   const authHeader = req.headers['authorization'];
 
-  // Si no existe autorización, continuar como invitado
   if (!authHeader) {
     req.usuario = null;
     return next();
   }
 
-  // Validar formato Bearer
   const partes = authHeader.split(' ');
 
   if (partes.length !== 2 || partes[0] !== 'Bearer' || !partes[1]) {
@@ -49,20 +51,14 @@ const verificarTokenOpcional = (req, res, next) => {
   }
 
   try {
-
     const decoded = jwt.verify(partes[1], JWT_SECRET);
-
     req.usuario = decoded;
-
     next();
-
   } catch (error) {
-
     return res.status(403).json({
       success: false,
       message: 'Token inválido o expirado'
     });
-
   }
 };
 

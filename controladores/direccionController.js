@@ -173,7 +173,28 @@ const direccionController = {
                 });
             }
 
-            await direccion.update(req.body);
+            if (req.usuario.rol === 'cliente' && Number(direccion.cliente_id) !== Number(req.usuario.id)) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'No tienes permiso para modificar esta dirección',
+                    data: null
+                });
+            }
+
+            const camposPermitidos = {};
+            const permitidos = ['destinatario', 'calle_numero', 'colonia', 'ciudad', 'estado', 'codigo_postal', 'referencias', 'principal'];
+
+            permitidos.forEach((campo) => {
+                if (req.body[campo] !== undefined) {
+                    camposPermitidos[campo] = req.body[campo];
+                }
+            });
+
+            if (camposPermitidos.principal) {
+                await Direccion.update({ principal: false }, { where: { cliente_id: direccion.cliente_id } });
+            }
+
+            await direccion.update(camposPermitidos);
 
             return res.json({
                 success: true,

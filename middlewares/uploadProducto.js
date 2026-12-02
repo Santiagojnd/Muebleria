@@ -7,27 +7,35 @@ if (!fs.existsSync(dir)) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+const extensionesImagenes = ['.jpg', '.jpeg', '.png', '.webp'];
+const tiposImagenes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+
+const extensionesPlano = [...extensionesImagenes, '.pdf'];
+const tiposPlano = [...tiposImagenes, 'application/pdf'];
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, dir);
   },
   filename: (req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, `producto-${uniqueSuffix}${path.extname(file.originalname)}`);
+    cb(null, `producto-${uniqueSuffix}${extension}`);
   }
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedImages = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-  const allowedPlano = [...allowedImages, 'application/pdf'];
+  const extension = path.extname(file.originalname).toLowerCase();
+  const esPlano = file.fieldname === 'plano';
 
-  const permitidos = file.fieldname === 'plano' ? allowedPlano : allowedImages;
+  const extensionValida = (esPlano ? extensionesPlano : extensionesImagenes).includes(extension);
+  const tipoValido = (esPlano ? tiposPlano : tiposImagenes).includes(file.mimetype);
 
-  if (permitidos.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Formato de archivo no válido para el producto.'));
+  if (extensionValida && tipoValido) {
+    return cb(null, true);
   }
+
+  cb(new Error('Formato de archivo no válido para el producto.'));
 };
 
 const uploadProducto = multer({

@@ -1,6 +1,7 @@
 const { Administrador } = require('../modelos');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../middlewares/verificarToken');
 
 const administradorController = {
 
@@ -55,7 +56,7 @@ const administradorController = {
                     correo: admin.correo,
                     rol: 'admin'
                 },
-                'clave_secreta_escenzza_2026',
+                JWT_SECRET,
                 { expiresIn: '8h' }
             );
 
@@ -204,7 +205,7 @@ const administradorController = {
         }
     },
 
-    // Actualización parcial
+// Actualización parcial
     partialUpdate: async (req, res) => {
         try {
             const admin = await Administrador.findByPk(req.params.id);
@@ -217,16 +218,25 @@ const administradorController = {
                 });
             }
 
-            if (req.body.password) {
-                req.body.password = await bcrypt.hash(req.body.password, 10);
+            const camposPermitidos = {};
+            if (req.body.nombre !== undefined) camposPermitidos.nombre = req.body.nombre.trim();
+            if (req.body.correo !== undefined) camposPermitidos.correo = req.body.correo.trim();
+            if (req.body.activo !== undefined) camposPermitidos.activo = req.body.activo;
+
+            const password = req.body.password || req.body.contrasena;
+            if (password) {
+                camposPermitidos.password = await bcrypt.hash(password, 10);
             }
 
-            await admin.update(req.body);
+            await admin.update(camposPermitidos);
+
+            const adminSeguro = admin.toJSON();
+            delete adminSeguro.password;
 
             return res.json({
                 success: true,
                 message: 'Registro actualizado parcialmente',
-                data: admin
+                data: adminSeguro
             });
         } catch (error) {
             return res.status(500).json({
