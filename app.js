@@ -8,6 +8,7 @@ const path = require('path');
 const sequelize = require('./config/database');
 
 const app = express();
+app.set('trust proxy', 1); 
 const port = process.env.PORT || 3000;
 
 // 1. Cabeceras de seguridad HTTP (permite cargar imágenes/archivos de /uploads desde el frontend)
