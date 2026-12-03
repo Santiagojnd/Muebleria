@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const { Cotizacion, CotizacionDetalle, Cliente, Producto } = require('../modelos');
-const fs = require('fs');
+const { subirACloudinary } = require('../config/cloudinary');
 
 const ESTADOS_VALIDOS = ['pendiente', 'enviada', 'aprobada', 'en_fabricacion', 'entregada', 'rechazada', 'cancelada'];
 
@@ -85,229 +85,201 @@ const cotizacionController = {
         }
     },
 
+    store: async (req, res) => {
+        let transaction;
+        const archivos = req.files || [];
 
+        try {
+            const usuario = req.usuario || null;
 
-store: async (req, res) => {
-    let transaction;
+            const esCliente = usuario?.rol === 'cliente';
+            const esAdmin = usuario?.rol === 'admin';
 
-    const archivos = req.files || [];
-
-    const limpiarArchivos = async () => {
-        await Promise.all(
-            archivos.map(file =>
-                fs.promises.unlink(file.path).catch(() => {})
-            )
-        );
-    };
-
-    try {
-        const usuario = req.usuario || null;
-
-        const esCliente = usuario?.rol === 'cliente';
-        const esAdmin = usuario?.rol === 'admin';
-
-        if (usuario && !esCliente && !esAdmin) {
-            await limpiarArchivos();
-
-            return res.status(403).json({
-                success: false,
-                message: 'No tienes permisos para registrar cotizaciones',
-                data: null
-            });
-        }
-
-        const clienteId = esCliente
-            ? usuario.id
-            : esAdmin
-                ? (req.body.cliente_id || null)
-                : null;
-
-        let nombreContacto = req.body.nombre_contacto?.trim() || null;
-        let telefonoContacto = req.body.telefono_contacto?.trim() || null;
-        let correoContacto = req.body.correo_contacto?.trim() || null;
-
-        if (clienteId) {
-            const cliente = await Cliente.findByPk(clienteId);
-
-            if (!cliente) {
-                await limpiarArchivos();
-
-                return res.status(404).json({
+            if (usuario && !esCliente && !esAdmin) {
+                return res.status(403).json({
                     success: false,
-                    message: 'El cliente seleccionado no existe',
+                    message: 'No tienes permisos para registrar cotizaciones',
                     data: null
                 });
             }
 
-            nombreContacto = cliente.nombre || nombreContacto;
-            telefonoContacto = cliente.telefono || telefonoContacto;
-            correoContacto = cliente.correo || correoContacto;
-        }
+            const clienteId = esCliente
+                ? usuario.id
+                : esAdmin
+                    ? (req.body.cliente_id || null)
+                    : null;
 
-        if (!nombreContacto || nombreContacto.length < 2) {
-            await limpiarArchivos();
+            let nombreContacto = req.body.nombre_contacto?.trim() || null;
+            let telefonoContacto = req.body.telefono_contacto?.trim() || null;
+            let correoContacto = req.body.correo_contacto?.trim() || null;
 
-            return res.status(400).json({
-                success: false,
-                message: 'Debes proporcionar un nombre válido',
-                data: null
-            });
-        }
+            if (clienteId) {
+                const cliente = await Cliente.findByPk(clienteId);
 
-        if (!telefonoContacto || !correoContacto) {
-            await limpiarArchivos();
+                if (!cliente) {
+                    return res.status(404).json({
+                        success: false,
+                        message: 'El cliente seleccionado no existe',
+                        data: null
+                    });
+                }
 
-            return res.status(400).json({
-                success: false,
-                message: 'Debes proporcionar teléfono y correo electrónico',
-                data: null
-            });
-        }
+                nombreContacto = cliente.nombre || nombreContacto;
+                telefonoContacto = cliente.telefono || telefonoContacto;
+                correoContacto = cliente.correo || correoContacto;
+            }
 
-        const detalles = req.body.detalles;
-
-        if (!Array.isArray(detalles) || detalles.length === 0) {
-            await limpiarArchivos();
-
-            return res.status(400).json({
-                success: false,
-                message: 'La cotización debe incluir al menos un mueble',
-                data: null
-            });
-        }
-
-        // Relacionar cada archivo con su mueble
-        const archivosPorDetalle = {};
-
-        for (const archivo of archivos) {
-            const coincidencia = archivo.fieldname.match(/^archivo_(\d+)$/);
-
-            if (!coincidencia) {
-                await limpiarArchivos();
-
+            if (!nombreContacto || nombreContacto.length < 2) {
                 return res.status(400).json({
                     success: false,
-                    message: 'Nombre de campo de archivo no válido',
+                    message: 'Debes proporcionar un nombre válido',
                     data: null
                 });
             }
 
-            const indice = Number(coincidencia[1]);
-
-            if (
-                indice >= detalles.length ||
-                archivosPorDetalle[indice]
-            ) {
-                await limpiarArchivos();
-
+            if (!telefonoContacto || !correoContacto) {
                 return res.status(400).json({
                     success: false,
-                    message: 'La relación de los archivos con los muebles no es válida',
+                    message: 'Debes proporcionar teléfono y correo electrónico',
                     data: null
                 });
             }
 
-            archivosPorDetalle[indice] = archivo;
-        }
+            const detalles = req.body.detalles;
 
-        const codigoGenerado = req.body.codigo?.trim()
-            || `PED-${Date.now().toString().slice(-5)}`;
+            if (!Array.isArray(detalles) || detalles.length === 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'La cotización debe incluir al menos un mueble',
+                    data: null
+                });
+            }
 
-        const codigoDuplicado = await Cotizacion.findOne({
-            where: { codigo: codigoGenerado }
-        });
+            // Relacionar cada archivo con su mueble
+            const archivosPorDetalle = {};
 
-        if (codigoDuplicado) {
-            await limpiarArchivos();
+            for (const archivo of archivos) {
+                const coincidencia = archivo.fieldname.match(/^archivo_(\d+)$/);
 
-            return res.status(400).json({
-                success: false,
-                message: 'Ya existe una cotización con ese código',
-                data: null
+                if (!coincidencia) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Nombre de campo de archivo no válido',
+                        data: null
+                    });
+                }
+
+                const indice = Number(coincidencia[1]);
+
+                if (
+                    indice >= detalles.length ||
+                    archivosPorDetalle[indice]
+                ) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'La relación de los archivos con los muebles no es válida',
+                        data: null
+                    });
+                }
+
+                archivosPorDetalle[indice] = archivo;
+            }
+
+            const codigoGenerado = req.body.codigo?.trim()
+                || `PED-${Date.now().toString().slice(-5)}`;
+
+            const codigoDuplicado = await Cotizacion.findOne({
+                where: { codigo: codigoGenerado }
             });
-        }
 
-        transaction = await Cotizacion.sequelize.transaction();
+            if (codigoDuplicado) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Ya existe una cotización con ese código',
+                    data: null
+                });
+            }
 
-        const resultado = await Cotizacion.create({
-            codigo: codigoGenerado,
-            cliente_id: clienteId,
-            nombre_contacto: nombreContacto,
-            telefono_contacto: telefonoContacto,
-            correo_contacto: correoContacto,
-            observaciones: req.body.observaciones?.trim() || null,
-            estado: 'pendiente',
-            total_estimado: null,
-            canal: 'web',
-            fecha_entrega: null
-        }, { transaction });
+            transaction = await Cotizacion.sequelize.transaction();
 
-        const listaDetalles = detalles.map((item, indice) => {
-            const archivo = archivosPorDetalle[indice];
+            const resultado = await Cotizacion.create({
+                codigo: codigoGenerado,
+                cliente_id: clienteId,
+                nombre_contacto: nombreContacto,
+                telefono_contacto: telefonoContacto,
+                correo_contacto: correoContacto,
+                observaciones: req.body.observaciones?.trim() || null,
+                estado: 'pendiente',
+                total_estimado: null,
+                canal: 'web',
+                fecha_entrega: null
+            }, { transaction });
 
-            return {
-                cotizacion_id: resultado.id,
-                producto_id: item.producto_id || null,
-                nombre_mueble: item.nombre_mueble?.trim() || null,
-                cantidad: Number(item.cantidad) || 1,
-                medidas: item.medidas?.trim() || null,
-                material_principal: item.material_principal || null,
-                especificaciones_material: item.especificaciones_material || null,
-                acabado: item.acabado || null,
-                herrajes: item.herrajes || null,
-                observaciones: item.observaciones || null,
+            const listaDetalles = await Promise.all(
+                detalles.map(async (item, indice) => {
+                    const archivo = archivosPorDetalle[indice];
+                    const urlArchivo = archivo
+                        ? await subirACloudinary(archivo.buffer, 'cotizaciones', archivo.mimetype)
+                        : null;
 
-                archivo_isometrico: archivo
-                    ? `/uploads/cotizaciones/${archivo.filename}`
-                    : null,
+                    return {
+                        cotizacion_id: resultado.id,
+                        producto_id: item.producto_id || null,
+                        nombre_mueble: item.nombre_mueble?.trim() || null,
+                        cantidad: Number(item.cantidad) || 1,
+                        medidas: item.medidas?.trim() || null,
+                        material_principal: item.material_principal || null,
+                        especificaciones_material: item.especificaciones_material || null,
+                        acabado: item.acabado || null,
+                        herrajes: item.herrajes || null,
+                        observaciones: item.observaciones || null,
 
-                archivo_es_imagen: archivo
-                    ? archivo.mimetype.startsWith('image/')
-                    : false
-            };
-        });
+                        archivo_isometrico: urlArchivo,
 
-        await CotizacionDetalle.bulkCreate(listaDetalles, {
-            transaction
-        });
+                        archivo_es_imagen: archivo
+                            ? archivo.mimetype.startsWith('image/')
+                            : false
+                    };
+                })
+            );
 
-        const cotizacionCompleta = await Cotizacion.findByPk(
-            resultado.id,
-            {
-                include: [
-                    { model: Cliente, as: 'cliente' },
-                    { model: CotizacionDetalle, as: 'detalles' }
-                ],
+            await CotizacionDetalle.bulkCreate(listaDetalles, {
                 transaction
+            });
+
+            const cotizacionCompleta = await Cotizacion.findByPk(
+                resultado.id,
+                {
+                    include: [
+                        { model: Cliente, as: 'cliente' },
+                        { model: CotizacionDetalle, as: 'detalles' }
+                    ],
+                    transaction
+                }
+            );
+
+            await transaction.commit();
+
+            return res.status(201).json({
+                success: true,
+                message: 'Cotización creada con éxito',
+                data: cotizacionCompleta
+            });
+
+        } catch (error) {
+            if (transaction && !transaction.finished) {
+                await transaction.rollback();
             }
-        );
 
-        await transaction.commit();
+            console.error('Error al crear cotización:', error);
 
-        return res.status(201).json({
-            success: true,
-            message: 'Cotización creada con éxito',
-            data: cotizacionCompleta
-        });
-
-    } catch (error) {
-        if (transaction && !transaction.finished) {
-            await transaction.rollback();
+            return res.status(500).json({
+                success: false,
+                message: 'Error al crear cotización',
+                data: null
+            });
         }
-
-        await limpiarArchivos();
-
-        console.error('Error al crear cotización:', error);
-
-        return res.status(500).json({
-            success: false,
-            message: 'Error al crear cotización',
-            data: null
-        });
-    }
-},
-
-
+    },
 
     update: async (req, res) => {
         try {

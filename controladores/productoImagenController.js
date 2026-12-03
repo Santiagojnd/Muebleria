@@ -1,6 +1,5 @@
 const { ProductoImagen, Producto } = require('../modelos');
-const path = require('path');
-const fs = require('fs');
+const { subirACloudinary } = require('../config/cloudinary');
 
 const productoImagenController = {
 
@@ -63,7 +62,6 @@ const productoImagenController = {
         try {
             const producto = await Producto.findByPk(req.body.producto_id);
             if (!producto) {
-                if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
                 return res.status(404).json({
                     success: false,
                     message: 'El producto indicado no existe',
@@ -73,7 +71,6 @@ const productoImagenController = {
 
             const totalFotos = await ProductoImagen.count({ where: { producto_id: req.body.producto_id } });
             if (totalFotos >= 6) {
-                if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
                 return res.status(400).json({
                     success: false,
                     message: 'El producto ya alcanzó el límite máximo de 6 fotografías',
@@ -81,7 +78,10 @@ const productoImagenController = {
                 });
             }
 
-            const rutaImagen = req.file ? `/uploads/producto/${req.file.filename}` : req.body.url;
+            const rutaImagen = req.file
+                ? await subirACloudinary(req.file.buffer, 'productos', req.file.mimetype)
+                : req.body.url;
+
             const esPrincipal = totalFotos === 0 || req.body.es_principal === true || req.body.es_principal === 'true';
 
             if (esPrincipal) {
@@ -118,7 +118,6 @@ const productoImagenController = {
             const imagen = await ProductoImagen.findByPk(req.params.id);
 
             if (!imagen) {
-                if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
                 return res.status(404).json({
                     success: false,
                     message: 'Registro no encontrado',
@@ -128,11 +127,7 @@ const productoImagenController = {
 
             let nuevaUrl = imagen.url;
             if (req.file) {
-                if (imagen.url) {
-                    const rutaAnterior = path.join(__dirname, '..', imagen.url);
-                    if (fs.existsSync(rutaAnterior)) fs.unlinkSync(rutaAnterior);
-                }
-                nuevaUrl = `/uploads/producto/${req.file.filename}`;
+                nuevaUrl = await subirACloudinary(req.file.buffer, 'productos', req.file.mimetype);
             } else if (req.body.url) {
                 nuevaUrl = req.body.url;
             }
@@ -212,7 +207,7 @@ const productoImagenController = {
         }
     },
 
-    // Elimina una imagen, borra archivo físico y reasigna principal si hace falta
+    // Elimina una imagen y reasigna principal si hace falta
     destroy: async (req, res) => {
         try {
             const imagen = await ProductoImagen.findByPk(req.params.id);
@@ -227,11 +222,6 @@ const productoImagenController = {
 
             const productoId = imagen.producto_id;
             const eraPrincipal = imagen.es_principal;
-
-            if (imagen.url) {
-                const rutaArchivo = path.join(__dirname, '..', imagen.url);
-                if (fs.existsSync(rutaArchivo)) fs.unlinkSync(rutaArchivo);
-            }
 
             await imagen.destroy();
 

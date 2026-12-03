@@ -1,6 +1,5 @@
 const { Categoria, Producto } = require('../modelos');
-const path = require('path');
-const fs = require('fs');
+const { subirACloudinary } = require('../config/cloudinary');
 
 const categoriaController = {
 
@@ -54,10 +53,12 @@ const categoriaController = {
         }
     },
 
-    // Crea una categoría con imagen
+    // Crea una categoría con imagen en Cloudinary
     store: async (req, res) => {
         try {
-            const rutaImagen = req.file ? `/uploads/categoria/${req.file.filename}` : null;
+            const rutaImagen = req.file
+                ? await subirACloudinary(req.file.buffer, 'categorias', req.file.mimetype)
+                : null;
 
             const resultado = await Categoria.create({
                 nombre: req.body.nombre.trim(),
@@ -96,11 +97,7 @@ const categoriaController = {
             let nuevaImagen = categoria.imagen;
 
             if (req.file) {
-                if (categoria.imagen) {
-                    const rutaAnterior = path.join(__dirname, '..', categoria.imagen);
-                    if (fs.existsSync(rutaAnterior)) fs.unlinkSync(rutaAnterior);
-                }
-                nuevaImagen = `/uploads/categoria/${req.file.filename}`;
+                nuevaImagen = await subirACloudinary(req.file.buffer, 'categorias', req.file.mimetype);
             }
 
             await categoria.update({
@@ -189,11 +186,6 @@ const categoriaController = {
                     message: `No se puede eliminar "${categoria.nombre}" porque tiene ${totalProductos} producto(s) registrado(s) adentro. Elimina o cambia de catálogo esos productos primero.`,
                     data: null
                 });
-            }
-
-            if (categoria.imagen) {
-                const rutaArchivo = path.join(__dirname, '..', categoria.imagen);
-                if (fs.existsSync(rutaArchivo)) fs.unlinkSync(rutaArchivo);
             }
 
             await categoria.destroy();

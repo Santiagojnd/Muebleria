@@ -1,18 +1,5 @@
 const { Producto, Categoria, ProductoImagen, CotizacionDetalle } = require('../modelos');
-const path = require('path');
-const fs = require('fs');
-
-const limpiarArchivosSubidos = (files) => {
-    if (!files) return;
-
-    Object.keys(files).forEach((campo) => {
-        files[campo].forEach((file) => {
-            if (fs.existsSync(file.path)) {
-                fs.unlinkSync(file.path);
-            }
-        });
-    });
-};
+const { subirACloudinary } = require('../config/cloudinary');
 
 const productoController = {
 
@@ -97,8 +84,6 @@ const productoController = {
             const categoriaExiste = await Categoria.findByPk(req.body.categoria_id);
 
             if (!categoriaExiste) {
-                limpiarArchivosSubidos(files);
-
                 return res.status(404).json({
                     success: false,
                     message: 'El catálogo seleccionado no existe',
@@ -107,8 +92,6 @@ const productoController = {
             }
 
             if (files.imagenes && files.imagenes.length > 6) {
-                limpiarArchivosSubidos(files);
-
                 return res.status(400).json({
                     success: false,
                     message: 'Solo se permiten máximo 6 fotografías por producto',
@@ -117,7 +100,7 @@ const productoController = {
             }
 
             const plano_url = files.plano
-                ? `/uploads/producto/${files.plano[0].filename}`
+                ? await subirACloudinary(files.plano[0].buffer, 'productos/planos', files.plano[0].mimetype)
                 : null;
 
             const resultado = await Producto.create({
@@ -150,13 +133,15 @@ const productoController = {
             });
 
             if (files.imagenes && files.imagenes.length > 0) {
-                const imagenes = files.imagenes.map((img, i) => ({
-                    producto_id: resultado.id,
-                    url: `/uploads/producto/${img.filename}`,
-                    texto_alternativo: resultado.nombre,
-                    orden: i,
-                    es_principal: i === 0
-                }));
+                const imagenes = await Promise.all(
+                    files.imagenes.map(async (img, i) => ({
+                        producto_id: resultado.id,
+                        url: await subirACloudinary(img.buffer, 'productos', img.mimetype),
+                        texto_alternativo: resultado.nombre,
+                        orden: i,
+                        es_principal: i === 0
+                    }))
+                );
 
                 await ProductoImagen.bulkCreate(imagenes);
             }
@@ -168,8 +153,6 @@ const productoController = {
             });
 
         } catch (error) {
-            limpiarArchivosSubidos(files);
-
             return res.status(500).json({
                 success: false,
                 message: 'Error al crear producto: ' + error.message,
@@ -186,8 +169,6 @@ const productoController = {
             const producto = await Producto.findByPk(req.params.id);
 
             if (!producto) {
-                limpiarArchivosSubidos(files);
-
                 return res.status(404).json({
                     success: false,
                     message: 'Producto no encontrado',
@@ -199,8 +180,6 @@ const productoController = {
                 const categoriaExiste = await Categoria.findByPk(req.body.categoria_id);
 
                 if (!categoriaExiste) {
-                    limpiarArchivosSubidos(files);
-
                     return res.status(404).json({
                         success: false,
                         message: 'El catálogo seleccionado no existe',
@@ -215,8 +194,6 @@ const productoController = {
                 });
 
                 if (fotosActuales + files.imagenes.length > 6) {
-                    limpiarArchivosSubidos(files);
-
                     return res.status(400).json({
                         success: false,
                         message: `Este producto ya tiene ${fotosActuales} foto(s). El límite máximo es 6 fotos en total.`,
@@ -228,15 +205,7 @@ const productoController = {
             let plano_url = producto.plano_url;
 
             if (files.plano) {
-                if (producto.plano_url) {
-                    const oldPath = path.join(__dirname, '..', producto.plano_url);
-
-                    if (fs.existsSync(oldPath)) {
-                        fs.unlinkSync(oldPath);
-                    }
-                }
-
-                plano_url = `/uploads/producto/${files.plano[0].filename}`;
+                plano_url = await subirACloudinary(files.plano[0].buffer, 'productos/planos', files.plano[0].mimetype);
             }
 
             await producto.update({
@@ -290,13 +259,15 @@ const productoController = {
                     }
                 });
 
-                const imagenes = files.imagenes.map((img, i) => ({
-                    producto_id: producto.id,
-                    url: `/uploads/producto/${img.filename}`,
-                    texto_alternativo: producto.nombre,
-                    orden: i,
-                    es_principal: !tienePrincipal && i === 0
-                }));
+                const imagenes = await Promise.all(
+                    files.imagenes.map(async (img, i) => ({
+                        producto_id: producto.id,
+                        url: await subirACloudinary(img.buffer, 'productos', img.mimetype),
+                        texto_alternativo: producto.nombre,
+                        orden: i,
+                        es_principal: !tienePrincipal && i === 0
+                    }))
+                );
 
                 await ProductoImagen.bulkCreate(imagenes);
             }
@@ -308,8 +279,6 @@ const productoController = {
             });
 
         } catch (error) {
-            limpiarArchivosSubidos(files);
-
             return res.status(500).json({
                 success: false,
                 message: 'Error al actualizar producto: ' + error.message,
@@ -412,24 +381,6 @@ const productoController = {
                     message: `No se puede eliminar "${producto.nombre}" porque está incluido en ${enPedidos} pedido(s). Desactívalo para ocultarlo sin perder el historial.`,
                     data: null
                 });
-            }
-
-            if (producto.imagenes) {
-                producto.imagenes.forEach(img => {
-                    const rutaImg = path.join(__dirname, '..', img.url);
-
-                    if (fs.existsSync(rutaImg)) {
-                        fs.unlinkSync(rutaImg);
-                    }
-                });
-            }
-
-            if (producto.plano_url) {
-                const rutaPlano = path.join(__dirname, '..', producto.plano_url);
-
-                if (fs.existsSync(rutaPlano)) {
-                    fs.unlinkSync(rutaPlano);
-                }
             }
 
             await producto.destroy();
